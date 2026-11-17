@@ -1,6 +1,6 @@
 # Fox
 
-[![License](https://img.shields.io/badge/License-MIT-green.svg?colorB=3cc712)](license) [![version](https://img.shields.io/github/package-json/v/uralys/fox)](https://github.com/uralys/fox/tags)
+[![release](https://img.shields.io/github/v/release/uralys/fox)](https://github.com/uralys/fox/releases) [![License](https://img.shields.io/badge/License-MIT-green.svg?colorB=3cc712)](license)
 
 🦊 Fox provides tooling while developing with Godot Engine.
 
