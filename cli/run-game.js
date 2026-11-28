@@ -79,14 +79,13 @@ const start = (godotPath, params, config) => {
     return true;
   });
 
+  // A saved window is restored by the WindowState autoload itself (see
+  // window-state.gd for why the command line cannot do it): only its screen is
+  // passed, centered there, so it does not open on another screen first.
   const stateKey = windowStateKey(params, config);
   const saved = readWindowState(stateKey);
-  const position = saved?.position || config.position;
+  const position = saved ? 'center' : config.position;
   const screen = saved?.screen ?? config.screen;
-
-  if (saved?.resolution) {
-    resolution = saved.resolution;
-  }
 
   if (saved) {
     godotLogger.data({ window: `${stateKey}: ${resolution} at ${position}, screen ${screen}` });

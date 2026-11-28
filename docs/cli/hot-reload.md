@@ -43,7 +43,7 @@ In standalone mode, GDScript files are compiled on load. Hot reload works well f
 
 `fox run:game` relaunches the game in the window the previous run was left in: same size, same position, same screen, on the first launch as on every `r` restart.
 
-The `WindowState` autoload records the window's geometry once it stops moving or resizing, into `.window-state` (JSON), one entry per run key: the env written by `fox switch` in `override.cfg`, and the resolution profile (`--steamdeck`, `--desktop`, or `default`). A saved entry wins over `resolution`, `position` and `screen` of `run:game`; delete the file to fall back to the config.
+The `WindowState` autoload records the window's geometry once it stops moving or resizing, into `.window-state` (JSON), one entry per run key: the env written by `fox switch` in `override.cfg`, and the resolution profile (`--steamdeck`, `--desktop`, or `default`). The game restores the saved entry itself at boot (the window opens on the saved screen, then takes its saved size and position): passing them on the command line misplaces the window on macOS with screens of different densities. A saved entry wins over `position` and `screen` of `run:game`; delete the file to fall back to the config.
 
 ```json
 {"debug:default":{"resolution":"484x1720","position":"2560,40","screen":1}}
