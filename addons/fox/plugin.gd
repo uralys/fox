@@ -22,6 +22,7 @@ const DEFAULT_AUTOLOADS = {
 #
 #   Controls   res://addons/fox/autoloads/controls.gd
 #   HotReload  res://addons/fox/autoloads/hot-reload.gd
+#   WindowState res://addons/fox/autoloads/window-state.gd
 #   Generate   res://addons/fox/autoloads/generate.gd
 #   FrameProbe res://addons/fox/autoloads/frame-probe.gd
 #   Keyboard   res://addons/fox/autoloads/keyboard.gd

@@ -1,7 +1,8 @@
 // -----------------------------------------------------------------------------
 
 import { spawn } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import chokidar from 'chokidar';
 import keypress from 'keypress';
 import shelljs from 'shelljs';
@@ -11,6 +12,7 @@ import { foxLogger, godotLogger } from './logger.js';
 
 let childProcess = null;
 const HOT_RELOAD_TRIGGER = '.hot-reload';
+const WINDOW_STATE_FILE = '.window-state';
 
 // -----------------------------------------------------------------------------
 
@@ -31,13 +33,42 @@ const restart = (godotPath, params, config) => {
 
 // -----------------------------------------------------------------------------
 
+const readJson = (file) => {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+};
+
+// The run's env, as `fox switch` wrote it in override.cfg: a debug run and a
+// release run each keep their own window.
+const readEnv = () => {
+  if (!existsSync('override.cfg')) return null;
+  const match = readFileSync('override.cfg', 'utf8').match(/^env\s*=\s*"([^"]*)"/m);
+  return match ? match[1] : null;
+};
+
+const resolutionKeyOf = (params, resolutions = {}) =>
+  params.map((param) => param.replace(/^--/, '')).find((key) => resolutions[key]);
+
+// One saved window per env and resolution profile: `--steamdeck` keeps its own,
+// separate from the default run.
+const windowStateKey = (params, config) =>
+  [readEnv() || 'default', resolutionKeyOf(params, config.resolutions) || 'default'].join(':');
+
+const readWindowState = (key) => readJson(WINDOW_STATE_FILE)?.[key] || null;
+
+// -----------------------------------------------------------------------------
+
 const start = (godotPath, params, config) => {
   godotLogger.reset();
   godotLogger.log('Starting game');
-  const { position, screen, resolution: defaultResolution, resolutions = {} } = config;
+  const { resolution: defaultResolution, resolutions = {} } = config;
 
   // `resolution` (singular) is the default windowed size, always applied.
   // `--steamdeck` / `--desktop` override it by selecting from config.resolutions.
+  // The window the previous run was left in (WindowState autoload) wins over both.
   let resolution = defaultResolution || null;
   const parameters = params.filter((param) => {
     const key = param.replace(/^--/, '');
@@ -48,12 +79,25 @@ const start = (godotPath, params, config) => {
     return true;
   });
 
+  const stateKey = windowStateKey(params, config);
+  const saved = readWindowState(stateKey);
+  const position = saved?.position || config.position;
+  const screen = saved?.screen ?? config.screen;
+
+  if (saved?.resolution) {
+    resolution = saved.resolution;
+  }
+
+  if (saved) {
+    godotLogger.data({ window: `${stateKey}: ${resolution} at ${position}, screen ${screen}` });
+  }
+
   if (resolution) {
     parameters.push('--windowed', '--resolution', resolution);
   }
 
-  if (screen) {
-    parameters.push('--screen', screen);
+  if (screen !== undefined && screen !== null && screen !== '') {
+    parameters.push('--screen', String(screen));
   }
 
   // `position: "center"` lets Godot center the window on the primary screen (its
@@ -62,7 +106,14 @@ const start = (godotPath, params, config) => {
     parameters.push('--position', position);
   }
 
-  childProcess = spawn(godotPath, parameters, { stdio: 'inherit' });
+  childProcess = spawn(godotPath, parameters, {
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      FOX_WINDOW_STATE: path.resolve(WINDOW_STATE_FILE),
+      FOX_WINDOW_STATE_KEY: stateKey,
+    },
+  });
 };
 
 // -----------------------------------------------------------------------------
@@ -97,7 +148,7 @@ const runGame = (godotPath, params, config) => {
     },
   });
 
-  const resolutionKey = params.map((p) => p.replace(/^--/, '')).find((k) => config.resolutions?.[k]);
+  const resolutionKey = resolutionKeyOf(params, config.resolutions);
 
   godotLogger.data({
     position: config.position || config.screen,
