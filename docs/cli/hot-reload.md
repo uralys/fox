@@ -51,11 +51,7 @@ The `WindowState` autoload records the window's geometry once it stops moving or
 
 The autoload only writes when launched by `fox run:game` (it reads `FOX_WINDOW_STATE` and `FOX_WINDOW_STATE_KEY` from the environment): an editor run, an export or a headless harness never touches the file.
 
-```ini
-[autoload]
-
-WindowState="*res://addons/fox/autoloads/window-state.gd"
-```
+The plugin registers `WindowState` by default, like `G`, `DEBUG` and `Gesture`: a game has nothing to declare.
 
 Add `.window-state` to your `.gitignore`.
 

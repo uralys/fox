@@ -15,6 +15,9 @@ const DEFAULT_AUTOLOADS = {
 	'G': 'res://addons/fox/core/globals.gd',
 	'DEBUG': 'res://addons/fox/core/debug.gd',
 	'Gesture': 'res://addons/fox/autoloads/gesture.gd',
+	# Inert unless launched by `fox run:game`, so every game gets its window back
+	# on relaunch and `r` restart without declaring anything.
+	'WindowState': 'res://addons/fox/autoloads/window-state.gd',
 }
 
 # ------------------------------------------------------------------------------
@@ -22,7 +25,6 @@ const DEFAULT_AUTOLOADS = {
 #
 #   Controls   res://addons/fox/autoloads/controls.gd
 #   HotReload  res://addons/fox/autoloads/hot-reload.gd
-#   WindowState res://addons/fox/autoloads/window-state.gd
 #   Generate   res://addons/fox/autoloads/generate.gd
 #   FrameProbe res://addons/fox/autoloads/frame-probe.gd
 #   Keyboard   res://addons/fox/autoloads/keyboard.gd
