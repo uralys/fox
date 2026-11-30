@@ -133,13 +133,13 @@ The full index lives in [docs](./docs/readme.md):
 
 ## Games created with Fox
 
-<a href="https://store.steampowered.com/app/4758990/Faraday_Corridors/?utm_source=github&utm_medium=readme&utm_campaign=fox"><img alt="faraday-corridors" width="128" title="faraday-corridors" src="./assets/docs/games/faraday-corridors.png"></a>
-<a href="https://uralys.itch.io/ld60"><img alt="seva" width="128" title="seva" src="./assets/docs/games/seva.png"></a>
 <a href="https://uralys.itch.io/dead-on-paper"><img alt="dead-on-paper" width="128" title="dead-on-paper" src="./assets/docs/games/dead-on-paper.png"></a>
+<a href="https://uralys.itch.io/ld60"><img alt="seva" width="128" title="seva" src="./assets/docs/games/seva.png"></a>
 <a href="https://uralys.com/sylvestrine"><img alt="sylvestrine" width="128" title="sylvestrine" src="./assets/docs/games/sylvestrine.png"></a>
+<a href="https://store.steampowered.com/app/4758990/Faraday_Corridors/?utm_source=github&utm_medium=readme&utm_campaign=fox"><img alt="faraday-corridors" width="128" title="faraday-corridors" src="./assets/docs/games/faraday-corridors.png"></a>
 <a href="https://uralys.com/xoozz"><img alt="xoozz" width="128" title="xoozz" src="./assets/docs/games/xoozz.webp"></a>
-<a href="https://uralys.com/battle-squares"><img alt="battle-squares" width="128" title="battle-squares" src="./assets/docs/games/battle-squares.webp"/></a>
 <a href="https://uralys.com/avindi"><img alt="avindi" width="128" title="avindi" src="./assets/docs/games/avindi-desktop-512x512.png"></a>
+<a href="https://uralys.com/battle-squares"><img alt="battle-squares" width="128" title="battle-squares" src="./assets/docs/games/battle-squares.webp"/></a>
+<a href="https://x.com/battle_squares"><img alt="battle-squares" width="128" title="battle-squares" src="./assets/docs/games/battle-squares-desktop-512x512.png"></a>
 <a href="https://uralys.com/lockeyland"><img alt="lockeyland" width="128" title="lockeyland" src="./assets/docs/games/lockey0-desktop-512x512.png"></a>
 <a href="https://uralys.com/lockeyland"><img alt="lockeyland" width="128" title="lockeyland" src="./assets/docs/games/lockey1-desktop-512x512.png"></a>
-<a href="https://x.com/battle_squares"><img alt="battle-squares" width="128" title="battle-squares" src="./assets/docs/games/battle-squares-desktop-512x512.png">
