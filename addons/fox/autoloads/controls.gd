@@ -152,6 +152,10 @@ var _joy_direction_ts := {}        # direction     -> ticks_msec of last D-pad e
 var _dropped_key_actions := {}     # folded action -> true while its keyboard press is suppressed
 var _dropped_key_directions := {}  # direction      -> true while its arrow press is suppressed
 
+# Whether the Z key down right now was pressed as the Ctrl+Z / ⌘Z chord, so its
+# release is folded the same way even when the modifier went up first.
+var _undo_chord_down: bool = false
+
 # Last-active device: which device produced the most recent REAL (non-mirror) event.
 # The interpreter reads this to pick face-button meaning (keyboard vs pad) instead of
 # mere pad presence — an idle connected controller no longer forces gamepad semantics.
@@ -290,7 +294,7 @@ func _handle_key(event: InputEventKey):
 			print('[trace] input trace ', 'ON' if STICK_TRACE else 'OFF', ' (toggle key)')
 		return
 
-	var key_action := _key_to_button(keycode)
+	var key_action := 'button_select' if _is_undo_chord(event) else _key_to_button(keycode)
 	if key_action != '':
 		# Steam Deck (and any pad) injects a synthetic keyboard key alongside the
 		# real gamepad button (A → SPACE, B → ESCAPE), so one physical press arrives
@@ -339,15 +343,30 @@ func _key_to_button(keycode: int) -> String:
 	# shares the gamepad's Y action. SHIFT folds onto button_x (the game reads SHIFT as
 	# the pawn swap there); it no longer mirrors R2 — on keyboard the rush lives on
 	# button_a (SPACE, carried by the interpreter), so trigger_right is now R2-only.
+	# BACKSPACE folds onto SELECT, the pad's "view" key: the undo gesture on both
+	# devices, like the Ctrl+Z / ⌘Z chord (_is_undo_chord).
 	match keycode:
 		KEY_SPACE, KEY_ENTER, KEY_KP_ENTER: return 'button_a'
 		KEY_ESCAPE: return 'button_b'
+		KEY_BACKSPACE: return 'button_select'
 		KEY_R: return 'button_y'
 		KEY_SHIFT: return 'button_x'
 		KEY_CTRL: return 'trigger_left'
 		KEY_PAGEUP: return 'shoulder_left'
 		KEY_PAGEDOWN: return 'shoulder_right'
 	return ''
+
+# Ctrl+Z / ⌘Z, the desktop undo chord. It is read on the logical Z, so its key
+# must never reach the WASD fold: on AZERTY that key IS the top direction.
+func _is_undo_chord(event: InputEventKey) -> bool:
+	if event.keycode != KEY_Z:
+		return false
+	if event.pressed:
+		_undo_chord_down = event.ctrl_pressed or event.meta_pressed
+		return _undo_chord_down
+	var was_chord := _undo_chord_down
+	_undo_chord_down = false
+	return was_chord
 
 # True when the key produces a printable character (letters incl. WASD, digits, space),
 # so it belongs to a focused text field rather than to a game action. WASD is matched on
