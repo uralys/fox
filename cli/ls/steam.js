@@ -20,7 +20,7 @@ import path from 'node:path';
 import { formatStamp } from '../bundler/baked-bundle.js';
 import { envChip } from '../bundler/export.js';
 import { exportRoot, publishableEnvs, readPublishConfig } from '../bundler/publish-config.js';
-import { createLogger, foxLogger, withSpinner } from '../logger.js';
+import { createLogger, foxLogger, link, withSpinner } from '../logger.js';
 import {
   alignRows,
   ko,
@@ -40,6 +40,10 @@ const deckLogger = createLogger({ name: 'SteamDeck', color: 'magenta' });
 const steamLogger = createLogger({ name: 'Steam', color: 'magenta' });
 
 const DEFAULT_HOST = 'deck@steamdeck.local';
+
+// A demo has no store page of its own: Steam redirects its app id to the page
+// of the game it belongs to, where the demo is a button.
+const storeUrl = (appId) => `https://store.steampowered.com/app/${appId}`;
 const DEFAULT_TIMEOUT = 8;
 
 // The Deck depot: the only platform folder a Linux handheld can be compared to.
@@ -274,7 +278,7 @@ const branchVerdict = (app, branch, depots, upload) => {
 // The closing verdict is about the public branch alone: it is the only one a
 // player receives, every other one needs a beta key.
 
-const publicVerdict = (verdicts, version) => {
+const publicVerdict = (verdicts, version, appId) => {
   const player = verdicts.find(({ branch }) => branch === DEFAULT_BRANCH);
 
   if (!player?.head) {
@@ -283,11 +287,13 @@ const publicVerdict = (verdicts, version) => {
   }
 
   if (player.matches) {
-    steamLogger.done(`players have ${version || `build ${player.head.buildId}`}`);
+    steamLogger.done(`players have ${link(version || `build ${player.head.buildId}`, storeUrl(appId))}`);
     return;
   }
 
-  steamLogger.warn(`players are on build ${player.head.buildId || '?'}, not the last upload`);
+  steamLogger.warn(
+    `players are on ${link(`build ${player.head.buildId || '?'}`, storeUrl(appId))}, not the last upload`,
+  );
 };
 
 // -----------------------------------------------------------------------------
@@ -339,7 +345,7 @@ const reportTarget = ({ label, appId, contentRoot, depots, store, deck, projectV
   });
 
   const versions = localVersions(local);
-  publicVerdict(verdicts, versions.length === 1 && upload.usable ? versions[0] : null);
+  publicVerdict(verdicts, versions.length === 1 && upload.usable ? versions[0] : null, appId);
 };
 
 // -----------------------------------------------------------------------------

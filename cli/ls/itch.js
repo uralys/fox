@@ -22,7 +22,7 @@ import shell from 'shelljs';
 import { formatStamp } from '../bundler/baked-bundle.js';
 import { envChip } from '../bundler/export.js';
 import { exportRoot, publishableEnvs, readPublishConfig } from '../bundler/publish-config.js';
-import { createLogger, foxLogger, withSpinner } from '../logger.js';
+import { createLogger, foxLogger, link, withSpinner } from '../logger.js';
 import { alignRows, ko, ok, pending, printExport, readLocalSlots, warnOnLocalVersions } from './local.js';
 
 // -----------------------------------------------------------------------------
@@ -30,6 +30,11 @@ import { alignRows, ko, ok, pending, printExport, readLocalSlots, warnOnLocalVer
 const itchLogger = createLogger({ name: 'itch', color: 'red' });
 
 const COMPLETED = 'completed';
+
+const pageUrl = (page) => {
+  const [user, game] = page.split('/');
+  return `https://${user}.itch.io/${game}`;
+};
 
 // -----------------------------------------------------------------------------
 // `butler status` prints one JSON object per line and only the last one is the
@@ -161,7 +166,7 @@ const reportTarget = ({ label, page, contentRoot, channels, itch, projectVersion
   const behind = declared.filter((row) => !row.matches).length;
 
   if (!behind && declared.length) {
-    itchLogger.done(`players have ${local[0].version}`);
+    itchLogger.done(`players have ${link(local[0].version, pageUrl(page))}`);
     return;
   }
 

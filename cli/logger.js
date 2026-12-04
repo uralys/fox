@@ -32,8 +32,10 @@ const SYMBOLS = {
 // Box widths are measured on what the terminal SHOWS: an ANSI sequence costs
 // bytes but no columns, so counting it would push every right border out by the
 // length of the colour codes on that line.
-const ANSI = /\x1b\[[0-9;]*m/g;
-const ANSI_TOKEN = /(\x1b\[[0-9;]*m)/;
+// An OSC 8 hyperlink is measured the same way: its url is invisible.
+const ANSI = /\x1b\[[0-9;]*m|\x1b\]8;[^\x07]*\x07/g;
+const ANSI_TOKEN = /(\x1b\[[0-9;]*m|\x1b\]8;[^\x07]*\x07)/;
+const HYPERLINK = /^\x1b\]8;/;
 const visibleLength = (text) => text.replace(ANSI, '').length;
 
 // -----------------------------------------------------------------------------
@@ -108,7 +110,11 @@ const wrapText = (text, width, indent = '') => {
   for (const part of text.split(ANSI_TOKEN)) {
     if (ANSI_TOKEN.test(part)) {
       row += part;
-      active = part === colors.reset ? '' : `${active}${part}`;
+
+      if (!HYPERLINK.test(part)) {
+        active = part === colors.reset ? '' : `${active}${part}`;
+      }
+
       continue;
     }
 
@@ -280,6 +286,13 @@ const logBox = (lines, color = colors.white) => {
 };
 
 // -----------------------------------------------------------------------------
+// A clickable text (OSC 8) on a terminal, the bare text elsewhere: a piped
+// output would carry the escape sequence as noise.
+
+const link = (text, url) =>
+  process.stdout.isTTY ? `\x1b]8;;${url}\x07${colors.underline}${text}${colors.reset}\x1b]8;;\x07` : text;
+
+// -----------------------------------------------------------------------------
 // A spinner on one line while a remote service answers (steamcmd, ssh, butler):
 // a silent wait of several seconds reads as a hang. It only draws on a terminal,
 // a piped output would keep every frame, and it erases itself so the listing
@@ -354,6 +367,7 @@ export {
   godotLogger,
   hooksLogger,
   iconsLogger,
+  link,
   linkLogger,
   logBox,
   logHeader,
