@@ -20,14 +20,13 @@ import shell from 'shelljs';
 // -----------------------------------------------------------------------------
 
 import { formatStamp } from '../bundler/baked-bundle.js';
-import { envChip, targetChip } from '../bundler/export.js';
+import { envChip } from '../bundler/export.js';
 import { exportRoot, publishableEnvs, readPublishConfig } from '../bundler/publish-config.js';
 import { createLogger, foxLogger } from '../logger.js';
-import { localLine, readLocalSlots, warnOnLocalVersions } from './local.js';
+import { alignRows, ko, ok, pending, printExport, readLocalSlots, warnOnLocalVersions } from './local.js';
 
 // -----------------------------------------------------------------------------
 
-const localLogger = createLogger({ name: 'Local', color: 'green' });
 const itchLogger = createLogger({ name: 'itch', color: 'red' });
 
 const COMPLETED = 'completed';
@@ -95,91 +94,81 @@ const readItch = (page) =>
 
 // -----------------------------------------------------------------------------
 
-const remoteLine = (remote) => {
+// One channel against its export folder, on the version `fox publish` stamped.
+const channelStatus = (remote, channel) => {
   if (!remote) {
-    return 'never pushed';
+    return { matches: false, cell: ko('never pushed') };
   }
 
-  const state = remote.state === COMPLETED ? '' : ` — ${remote.state || 'state unknown'}`;
-  const pushed = remote.updatedAt ? ` — pushed ${formatStamp(remote.updatedAt)}` : '';
+  if (remote.state !== COMPLETED) {
+    return { matches: false, cell: pending(remote.state || 'state unknown') };
+  }
 
-  return `build #${remote.buildId} — ${remote.version || 'version unknown'}${state}${pushed}`;
+  if (!channel?.version) {
+    return { matches: !channel, cell: channel ? remote.version || 'version unknown' : 'not in fox.config.json' };
+  }
+
+  if (remote.version !== channel.version) {
+    return { matches: false, cell: ko(`${remote.version || '?'}, ${channel.folder}/ holds ${channel.version}`) };
+  }
+
+  return { matches: true, cell: ok(remote.version) };
 };
 
 // -----------------------------------------------------------------------------
 
 const reportTarget = ({ label, page, contentRoot, channels, itch, projectVersion }) => {
-  const absoluteContentRoot = path.resolve(process.cwd(), contentRoot);
-  const local = readLocalSlots(absoluteContentRoot, channels);
+  const local = readLocalSlots(path.resolve(process.cwd(), contentRoot), channels);
 
-  localLogger.reset();
-  localLogger.log(`${targetChip('itch')} ${envChip(label)} — ${page} — ${contentRoot}/`);
+  itchLogger.reset();
+  itchLogger.log(`${envChip(label)} ${page} · ${contentRoot}/`);
 
-  const details = {};
-
-  local.forEach((channel) => {
-    const line = `${channel.folder}/ ${localLine(channel)}`;
-
-    details[channel.slot] = itch?.reachable ? `${line}\n  live: ${remoteLine(itch.channels[channel.slot])}` : line;
-  });
-
-  localLogger.data(details);
-
-  // -------- verdicts
-
-  warnOnLocalVersions(localLogger, local, projectVersion, label);
+  printExport(itchLogger, local);
+  warnOnLocalVersions(itchLogger, local, projectVersion, label);
 
   if (!itch?.reachable) {
     return;
   }
 
-  const pushed = [];
-  let diverged = false;
+  // A channel declared nowhere locally still lives on the page, and it is the
+  // one an old push leaves behind: worth a row, never a failure.
+  const undeclared = Object.keys(itch.channels).filter((name) => !local.some(({ slot }) => slot === name));
 
-  local.forEach((channel) => {
-    const remote = itch.channels[channel.slot];
+  const rows = [
+    ...local.map((channel) => ({ name: channel.slot, channel })),
+    ...undeclared.map((name) => ({ name, channel: null })),
+  ].map(({ name, channel }) => {
+    const remote = itch.channels[name];
+    const status = channelStatus(remote, channel);
 
-    if (!remote) {
-      itchLogger.warn(`${label}: channel "${channel.slot}" has never been pushed`);
-      diverged = true;
-      return;
-    }
-
-    if (remote.state !== COMPLETED) {
-      itchLogger.warn(`${label}: channel "${channel.slot}" is ${remote.state || 'in an unknown state'} on itch`);
-      diverged = true;
-    }
-
-    if (!channel.version) {
-      return;
-    }
-
-    if (remote.version !== channel.version) {
-      itchLogger.warn(
-        `${label}: channel "${channel.slot}" is live in ${remote.version || '?'} while ${channel.folder}/ holds ${channel.version}`,
-      );
-      diverged = true;
-      return;
-    }
-
-    pushed.push(channel.slot);
+    return {
+      ...status,
+      declared: Boolean(channel),
+      cells: [
+        `  ${name}`,
+        remote ? `#${remote.buildId}` : '',
+        remote?.updatedAt ? formatStamp(remote.updatedAt) : '',
+        status.cell,
+      ],
+    };
   });
 
-  // A channel configured nowhere locally still lives on the page, and it is the
-  // one an old push leaves behind — worth naming, never worth failing on.
-  Object.keys(itch.channels)
-    .filter((name) => !local.some(({ slot }) => slot === name))
-    .forEach((name) => {
-      itchLogger.log(`${label}: channel "${name}" is live on itch but not declared in fox.config.json`);
-    });
+  alignRows([['  channel', 'build', 'pushed', ''], ...rows.map(({ cells }) => cells)]).forEach((line) => {
+    itchLogger.row(line);
+  });
 
-  if (!diverged && pushed.length === local.length && local.length) {
-    itchLogger.success(`${label}: ${page} is live in ${local[0].version} on all ${local.length} channels`);
+  const declared = rows.filter((row) => row.declared);
+  const behind = declared.filter((row) => !row.matches).length;
+
+  if (!behind && declared.length) {
+    itchLogger.done(`players have ${local[0].version}`);
+    return;
   }
+
+  itchLogger.warn(`${behind}/${declared.length} channels do not serve the export`);
 };
 
 // -----------------------------------------------------------------------------
-
 const lsItch = async (settings, { projectVersion }) => {
   const { publish } = settings;
 

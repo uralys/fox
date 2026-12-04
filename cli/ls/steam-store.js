@@ -161,6 +161,20 @@ export const readSteamStore = async (login, appIds) => {
 };
 
 // -----------------------------------------------------------------------------
+// Every branch the app has, the public one first: a build set live by hand on
+// Steamworks lands on a branch fox.config.json does not name, and a listing
+// limited to the configured one would never show it.
+
+export const storeBranches = (app) => {
+  const names = Object.keys(app?.depots?.branches || {});
+
+  return [
+    ...names.filter((name) => name === DEFAULT_BRANCH),
+    ...names.filter((name) => name !== DEFAULT_BRANCH).sort(),
+  ];
+};
+
+// -----------------------------------------------------------------------------
 // What the store serves for one (app, branch, depot) triple.
 
 export const storeSlot = (app, branch, depotId) => {

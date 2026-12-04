@@ -13,6 +13,7 @@ import path from 'node:path';
 
 import { findPck, formatStamp, newestMtime, readBakedBundle, sha256 } from '../bundler/baked-bundle.js';
 import { envChip } from '../bundler/export.js';
+import { colors, visibleLength } from '../logger.js';
 
 // -----------------------------------------------------------------------------
 
@@ -97,3 +98,57 @@ export const warnOnLocalVersions = (logger, slots, projectVersion, label) => {
     logger.warn(`${label}: export is ${versions[0]} while project.godot is ${projectVersion}`);
   }
 };
+
+// -----------------------------------------------------------------------------
+// The export in one row when its folders agree (same version, same env, all
+// read): the per-folder detail only says something when they do not.
+
+export const printExport = (logger, slots) => {
+  const versions = localVersions(slots);
+  const envs = [...new Set(slots.map(({ env }) => env))];
+  const uniform = slots.length && slots.every((slot) => slot.version) && versions.length === 1 && envs.length === 1;
+
+  if (!uniform) {
+    logger.row('export');
+    for (const slot of slots) {
+      logger.row(`  ${slot.folder}: ${localLine(slot)}`);
+    }
+    return;
+  }
+
+  const newest = new Date(Math.max(...slots.map(({ exportedAt }) => exportedAt?.getTime() || 0)));
+  const chip = envs[0] ? ` ${envChip(envs[0])}` : '';
+
+  logger.row(
+    `export   ${versions[0]}${chip} · ${slots.map(({ folder }) => folder).join(' ')} · ${formatStamp(newest)}`,
+  );
+};
+
+// -----------------------------------------------------------------------------
+// Columns padded on what the terminal shows, so a coloured cell does not push
+// the ones after it.
+
+const COLUMN_GAP = 3;
+
+export const alignRows = (rows) => {
+  const widths = [];
+
+  rows.forEach((cells) => {
+    cells.slice(0, -1).forEach((cell, index) => {
+      widths[index] = Math.max(widths[index] || 0, visibleLength(cell));
+    });
+  });
+
+  return rows.map((cells) =>
+    cells
+      .map((cell, index) =>
+        index === cells.length - 1 ? cell : `${cell}${' '.repeat(widths[index] - visibleLength(cell) + COLUMN_GAP)}`,
+      )
+      .join('')
+      .trimEnd(),
+  );
+};
+
+export const ok = (text) => `${colors.green}✓${colors.reset} ${text}`;
+export const ko = (text) => `${colors.red}✗${colors.reset} ${text}`;
+export const pending = (text) => `${colors.yellow}⚠${colors.reset} ${text}`;

@@ -214,6 +214,12 @@ const createLogger = ({ name, color }) => {
     emit(SYMBOLS.child, `${colors.red}${SYMBOLS.error}${r}  `, message);
   };
 
+  // A row of the current node rather than a new child: rows read as one block
+  // (a table, a list of fields) only when no branch symbol cuts each of them.
+  const row = (message) => {
+    emit(SYMBOLS.pipe, ' ', message);
+  };
+
   // `done` always closes with `└─`, even when it opens the tree on its own: a
   // closing line rendered as a header would read as the start of a new section.
   const done = (message) => {
@@ -247,7 +253,7 @@ const createLogger = ({ name, color }) => {
     started = false;
   };
 
-  return { log, step, success, successCompact, warn, error, done, data, reset };
+  return { log, step, success, successCompact, warn, error, row, done, data, reset };
 };
 
 // -----------------------------------------------------------------------------
@@ -322,4 +328,5 @@ export {
   switchLogger,
   upgradeLogger,
   versionLogger,
+  visibleLength,
 };

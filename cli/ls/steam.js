@@ -18,15 +18,24 @@ import path from 'node:path';
 // -----------------------------------------------------------------------------
 
 import { formatStamp } from '../bundler/baked-bundle.js';
-import { envChip, targetChip } from '../bundler/export.js';
+import { envChip } from '../bundler/export.js';
 import { exportRoot, publishableEnvs, readPublishConfig } from '../bundler/publish-config.js';
 import { createLogger, foxLogger } from '../logger.js';
-import { localLine, localVersions, readLocalSlots, SHORT_SHA, warnOnLocalVersions } from './local.js';
-import { DEFAULT_BRANCH, readLastUpload, readSteamStore, storeSlot } from './steam-store.js';
+import {
+  alignRows,
+  ko,
+  localVersions,
+  ok,
+  pending,
+  printExport,
+  readLocalSlots,
+  SHORT_SHA,
+  warnOnLocalVersions,
+} from './local.js';
+import { DEFAULT_BRANCH, readLastUpload, readSteamStore, storeBranches, storeSlot } from './steam-store.js';
 
 // -----------------------------------------------------------------------------
 
-const localLogger = createLogger({ name: 'Local', color: 'green' });
 const deckLogger = createLogger({ name: 'SteamDeck', color: 'magenta' });
 const steamLogger = createLogger({ name: 'Steam', color: 'magenta' });
 
@@ -137,242 +146,203 @@ const readDeck = (host, timeout, appIds) =>
 
 const FULLY_INSTALLED = '4';
 
-const deckLine = (app) => {
-  const build = app.buildid || 'unknown';
-  const pending = app.targetBuildId && app.targetBuildId !== app.buildid;
-  const branch = app.mountedBranch || 'default';
-  const chip = app.env ? ` ${envChip(app.env)}` : '';
-
-  const flags = app.stateFlags === FULLY_INSTALLED ? '' : ` — stateFlags ${app.stateFlags}`;
-  const target = pending ? ` — update pending to ${app.targetBuildId}` : '';
-  const short = app.sha ? ` ${app.sha.slice(0, SHORT_SHA)}` : '';
-
-  return `build ${build} on "${branch}" — ${app.version || 'version unknown'}${chip}${short}${target}${flags}`;
-};
-
-// -----------------------------------------------------------------------------
-// What the store serves, in one line per depot.
-
-const storeLine = (remote) => {
-  if (!remote) {
-    return 'never shipped on this branch';
-  }
-
-  const build = remote.buildId ? `build ${remote.buildId}` : 'build unknown';
-  const manifest = remote.manifest ? ` — manifest ${remote.manifest}` : '';
-  const updated = remote.updatedAt ? ` — set live ${formatStamp(remote.updatedAt)}` : '';
-
-  return `${build} on "${remote.branch}"${manifest}${updated}`;
-};
-
-// -----------------------------------------------------------------------------
-// What the PUBLIC branch serves, when the project publishes to another one.
-//
-// A build set live on "staging" is invisible to players: the branch that ships
-// the demo is always the default one. The listing would otherwise report a green
-// "is live" that only a developer with the beta key can see, so the public
-// branch is read on its own and compared to the branch just reported — depot by
-// depot on the MANIFEST, the only identifier that proves identical bytes.
-
-const publicVerdict = ({ label, depots, branch, app, local }) => {
-  if (branch === DEFAULT_BRANCH) {
-    return;
-  }
-
-  const depotIds = Object.keys(depots);
-  const slots = depotIds.map((depotId) => storeSlot(app, DEFAULT_BRANCH, depotId));
-  const head = slots.find((slot) => slot);
-
-  if (!head) {
-    steamLogger.warn(`${label}: branch "${DEFAULT_BRANCH}" has never been set live — no player can see this app yet`);
-    return;
-  }
-
-  const sameBytes = depotIds.every((depotId, index) => {
-    const live = storeSlot(app, branch, depotId);
-
-    return live?.manifest && slots[index]?.manifest === live.manifest;
-  });
-
-  const versions = localVersions(local);
-  const version = versions.length === 1 ? versions[0] : null;
-  const build = head.buildId ? ` (build ${head.buildId})` : '';
-
-  if (sameBytes) {
-    steamLogger.success(
-      `${label}: branch "${DEFAULT_BRANCH}" serves the same bytes${build} — players have${version ? ` ${version}` : ' it'}`,
-    );
-    return;
-  }
-
-  const updated = head.updatedAt ? `, set live ${formatStamp(head.updatedAt)}` : '';
-
-  steamLogger.warn(
-    `${label}: players are still on branch "${DEFAULT_BRANCH}"${build}${updated} — "${branch}" is NOT what the store hands out`,
-  );
-};
-
-// -----------------------------------------------------------------------------
-// The store verdict: does the branch serve the manifests this machine last
-// uploaded? Anything that breaks the join is named rather than guessed at — a
-// silent "not live" would be indistinguishable from a listing that simply cannot
-// tell.
-
-const reportStore = ({ label, appId, contentRoot, depots, branch, app, local }) => {
-  const upload = readLastUpload(appId, Object.keys(depots));
-  const absoluteContentRoot = path.resolve(process.cwd(), contentRoot);
-  const versions = localVersions(local);
-
-  let diverged = false;
-  const live = [];
-
-  Object.keys(depots).forEach((depotId) => {
-    const remote = storeSlot(app, branch, depotId);
-    const uploaded = upload.depots[depotId] || {};
-
-    if (!remote) {
-      steamLogger.warn(`${label}: depot ${depotId} is not served on branch "${branch}"`);
-      diverged = true;
-      return;
-    }
-
-    if (!uploaded.manifest) {
-      // Nothing to join on: another machine published, or _build was wiped.
-      steamLogger.log(
-        `${label}: depot ${depotId} serves manifest ${remote.manifest} — no local upload record to compare it to`,
-      );
-      diverged = true;
-      return;
-    }
-
-    if (uploaded.contentPath && !uploaded.contentPath.startsWith(absoluteContentRoot)) {
-      steamLogger.warn(
-        `${label}: the last upload of depot ${depotId} came from ${uploaded.contentPath}, not from ${contentRoot}/`,
-      );
-      diverged = true;
-      return;
-    }
-
-    if (remote.manifest !== uploaded.manifest) {
-      steamLogger.warn(
-        `${label}: depot ${depotId} serves manifest ${remote.manifest} while the last upload created ${uploaded.manifest}`,
-      );
-      diverged = true;
-      return;
-    }
-
-    live.push(depotId);
-  });
-
-  if (upload.buildId && app && storeSlot(app, branch, Object.keys(depots)[0])) {
-    const head = storeSlot(app, branch, Object.keys(depots)[0]);
-
-    if (head.buildId && head.buildId !== upload.buildId) {
-      steamLogger.log(
-        `${label}: branch "${branch}" is on build ${head.buildId}, the last upload from here was ${upload.buildId}`,
-      );
-    }
-  }
-
-  if (diverged || live.length !== Object.keys(depots).length || !live.length) {
-    return;
-  }
-
-  const version = versions.length === 1 ? versions[0] : null;
-  const build = upload.buildId ? ` (build ${upload.buildId})` : '';
-
-  steamLogger.success(
-    `${label}: appId ${appId} is live${version ? ` in ${version}` : ''} on branch "${branch}" on all ${live.length} depots${build}`,
-  );
-};
-
-// -----------------------------------------------------------------------------
-
-const reportTarget = ({ label, appId, contentRoot, depots, branch, store, deck, projectVersion }) => {
-  const absoluteContentRoot = path.resolve(process.cwd(), contentRoot);
-  const local = readLocalSlots(absoluteContentRoot, depots);
-  const app = store?.reachable ? store.apps[appId] : null;
-
-  localLogger.reset();
-  localLogger.log(`${targetChip('steam')} ${envChip(label)} — appId ${appId} — ${contentRoot}/`);
-
-  const details = {};
-  local.forEach((depot) => {
-    const line = localLine(depot);
-
-    if (!app) {
-      details[depot.folder] = line;
-      return;
-    }
-
-    const live = `\n  live: ${storeLine(storeSlot(app, branch, depot.slot))}`;
-    const shared =
-      branch === DEFAULT_BRANCH
-        ? ''
-        : `\n  ${DEFAULT_BRANCH}: ${storeLine(storeSlot(app, DEFAULT_BRANCH, depot.slot))}`;
-
-    details[depot.folder] = `${line}${live}${shared}`;
-  });
-
-  if (deck?.reachable) {
-    const installed = deck.apps[appId];
-    details['steam deck'] = installed && installed.installed === 'yes' ? deckLine(installed) : 'not installed';
-  }
-
-  localLogger.data(details);
-
-  // -------- verdicts
-
-  warnOnLocalVersions(localLogger, local, projectVersion, label);
-
-  if (app) {
-    steamLogger.reset();
-    reportStore({ label, appId, contentRoot, depots, branch, app, local });
-    publicVerdict({ label, depots, branch, app, local });
-  }
-
-  if (!deck?.reachable) {
-    return;
-  }
-
-  const installed = deck.apps[appId];
-
+// What the Deck runs, joined to the local linux payload on the PCK sha.
+const deckLine = (installed, local, contentRoot) => {
   if (installed?.installed !== 'yes') {
-    return;
+    return 'not installed';
   }
 
-  if (installed.wantedBranch !== installed.mountedBranch) {
-    deckLogger.warn(
-      `${label}: branch "${installed.wantedBranch || 'default'}" requested but "${installed.mountedBranch || 'default'}" is mounted — restart Steam`,
+  const branch = installed.mountedBranch || 'default';
+  const chip = installed.env ? ` ${envChip(installed.env)}` : '';
+  const parts = [`build ${installed.buildid || '?'} on "${branch}" · ${installed.version || 'version unknown'}${chip}`];
+
+  const reference = local.find(({ folder }) => folder === DECK_PLATFORM);
+
+  if (reference?.sha && installed.sha) {
+    parts.push(
+      reference.sha === installed.sha
+        ? ok(`runs ${contentRoot}/${DECK_PLATFORM}`)
+        : ko(
+            `PCK ${installed.sha.slice(0, SHORT_SHA)} is not ${contentRoot}/${DECK_PLATFORM} (${reference.sha.slice(0, SHORT_SHA)})`,
+          ),
     );
   }
 
   if (installed.targetBuildId && installed.targetBuildId !== installed.buildid) {
-    deckLogger.warn(
-      `${label}: build ${installed.buildid} installed, ${installed.targetBuildId} available — update pending`,
-    );
+    parts.push(pending(`update pending to ${installed.targetBuildId}`));
   }
 
-  const reference = local.find(({ folder }) => folder === DECK_PLATFORM);
-
-  if (!reference?.sha || !installed.sha) {
-    return;
+  if (installed.wantedBranch !== installed.mountedBranch) {
+    parts.push(pending(`"${installed.wantedBranch || 'default'}" requested, restart Steam`));
   }
 
-  if (reference.sha === installed.sha) {
-    deckLogger.success(
-      `${label}: the deck runs the exact ${contentRoot}/${DECK_PLATFORM} payload (${installed.version})`,
-    );
-    return;
+  if (installed.stateFlags && installed.stateFlags !== FULLY_INSTALLED) {
+    parts.push(`stateFlags ${installed.stateFlags}`);
   }
 
-  deckLogger.warn(
-    `${label}: the deck PCK is NOT the local one — deck ${installed.version || '?'} ${installed.sha.slice(0, SHORT_SHA)}, local ${reference.version || '?'} ${reference.sha.slice(0, SHORT_SHA)}`,
+  return parts.join(' · ');
+};
+
+// -----------------------------------------------------------------------------
+// The upload this machine last made, kept only when it came from this export:
+// the depot logs are overwritten by every publish, whatever the env.
+
+const lastUpload = (appId, depots, contentRoot) => {
+  const upload = readLastUpload(appId, Object.keys(depots));
+  const absoluteContentRoot = path.resolve(process.cwd(), contentRoot);
+  const foreign = Object.values(upload.depots).find(
+    ({ contentPath }) => contentPath && !contentPath.startsWith(absoluteContentRoot),
   );
+  const recorded = Object.values(upload.depots).some(({ manifest }) => manifest);
+
+  return { ...upload, foreign: foreign?.contentPath, usable: recorded && !foreign };
+};
+
+const uploadLine = (upload) => {
+  if (upload.foreign) {
+    return `upload   last one came from ${upload.foreign}, not from this export`;
+  }
+
+  if (!upload.usable) {
+    return 'upload   no record on this machine';
+  }
+
+  const at = upload.uploadedAt ? ` · ${formatStamp(upload.uploadedAt)}` : '';
+  return `upload   build ${upload.buildId || '?'}${at}`;
+};
+
+// -----------------------------------------------------------------------------
+// One branch against the last upload, joined depot by depot on the MANIFEST,
+// the only identifier that proves identical bytes. The per-depot detail is
+// only returned when the branch is on the uploaded build yet some depot
+// differs: a branch on another build differs everywhere, saying so once is
+// enough.
+
+const branchVerdict = (app, branch, depots, upload) => {
+  const depotIds = Object.keys(depots);
+  const slots = depotIds.map((depotId) => storeSlot(app, branch, depotId));
+  const head = slots.find((slot) => slot?.buildId) || slots.find(Boolean) || storeSlot(app, branch, '');
+
+  const row = [branch, head?.buildId || '?', head?.updatedAt ? formatStamp(head.updatedAt) : '?'];
+
+  if (!upload.usable) {
+    return { head, matches: false, cells: [...row, ''], details: [] };
+  }
+
+  const matched = depotIds.filter(
+    (depotId, index) => slots[index]?.manifest && slots[index].manifest === upload.depots[depotId]?.manifest,
+  );
+
+  if (matched.length === depotIds.length) {
+    return {
+      head,
+      matches: true,
+      cells: [...row, ok(`last upload ${matched.length}/${depotIds.length}`)],
+      details: [],
+    };
+  }
+
+  if (head?.buildId && upload.buildId && head.buildId !== upload.buildId) {
+    const age = Number(head.buildId) < Number(upload.buildId) ? 'older' : 'newer';
+    return { head, matches: false, cells: [...row, ko(`${age} build than the last upload`)], details: [] };
+  }
+
+  const details = depotIds
+    .map((depotId, index) => {
+      if (matched.includes(depotId)) {
+        return null;
+      }
+
+      const served = slots[index]?.manifest;
+      const created = upload.depots[depotId]?.manifest;
+
+      return served
+        ? `${depots[depotId]}: serves manifest ${served}, the upload created ${created || '?'}`
+        : `${depots[depotId]}: not served on this branch`;
+    })
+    .filter(Boolean);
+
+  return {
+    head,
+    matches: false,
+    cells: [...row, ko(`last upload ${matched.length}/${depotIds.length}`)],
+    details,
+  };
+};
+
+// -----------------------------------------------------------------------------
+// The closing verdict is about the public branch alone: it is the only one a
+// player receives, every other one needs a beta key.
+
+const publicVerdict = (verdicts, version) => {
+  const player = verdicts.find(({ branch }) => branch === DEFAULT_BRANCH);
+
+  if (!player?.head) {
+    steamLogger.warn(`branch "${DEFAULT_BRANCH}" has never been set live: no player can see this app yet`);
+    return;
+  }
+
+  if (player.matches) {
+    steamLogger.done(`players have ${version || `build ${player.head.buildId}`}`);
+    return;
+  }
+
+  steamLogger.warn(`players are on build ${player.head.buildId || '?'}, not the last upload`);
 };
 
 // -----------------------------------------------------------------------------
 
+const reportTarget = ({ label, appId, contentRoot, depots, store, deck, projectVersion }) => {
+  const local = readLocalSlots(path.resolve(process.cwd(), contentRoot), depots);
+  const app = store?.reachable ? store.apps[appId] : null;
+  const upload = lastUpload(appId, depots, contentRoot);
+
+  steamLogger.reset();
+  steamLogger.log(`${envChip(label)} app ${appId} · ${contentRoot}/`);
+
+  printExport(steamLogger, local);
+  warnOnLocalVersions(steamLogger, local, projectVersion, label);
+
+  if (app || upload.usable || upload.foreign) {
+    steamLogger.row(uploadLine(upload));
+  }
+
+  const exportedAt = Math.max(...local.map(({ exportedAt }) => exportedAt?.getTime() || 0));
+
+  if (upload.usable && upload.uploadedAt && exportedAt > upload.uploadedAt.getTime()) {
+    steamLogger.warn('the export is newer than the last upload: it has not been published');
+  }
+
+  if (deck?.reachable) {
+    steamLogger.row(`deck     ${deckLine(deck.apps[appId], local, contentRoot)}`);
+  }
+
+  if (!app) {
+    return;
+  }
+
+  const verdicts = storeBranches(app).map((branch) => ({
+    branch,
+    ...branchVerdict(app, branch, depots, upload),
+  }));
+
+  alignRows([
+    ['  branch', 'build', 'set live', ''],
+    ...verdicts.map(({ cells: [name, ...rest] }) => [`  ${name}`, ...rest]),
+  ]).forEach((line, index) => {
+    steamLogger.row(line);
+
+    const details = index ? verdicts[index - 1].details : [];
+    for (const detail of details) {
+      steamLogger.row(`      ${detail}`);
+    }
+  });
+
+  const versions = localVersions(local);
+  publicVerdict(verdicts, versions.length === 1 && upload.usable ? versions[0] : null);
+};
+
+// -----------------------------------------------------------------------------
 const lsSteam = async (settings, { projectVersion }) => {
   const { config, publish } = settings;
 
@@ -413,7 +383,6 @@ const lsSteam = async (settings, { projectVersion }) => {
       appId: steam.appId,
       contentRoot: steam.contentRoot || exportRoot(env, 'steam'),
       depots: steam.depots,
-      branch: steam.branch || DEFAULT_BRANCH,
       store,
       deck,
       projectVersion,
