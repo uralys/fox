@@ -19,7 +19,7 @@ import { readProjectVersion } from './tag.js';
 // -----------------------------------------------------------------------------
 
 const steamLogger = createLogger({ name: 'Steam', color: 'magenta' });
-const itchLogger = createLogger({ name: 'itch', color: 'red' });
+const itchLogger = createLogger({ name: 'itch', color: 'purple' });
 
 const STEAM_DIR = '_build/steam';
 

@@ -27,7 +27,7 @@ import { alignRows, ko, ok, pending, printExport, readLocalSlots, warnOnLocalVer
 
 // -----------------------------------------------------------------------------
 
-const itchLogger = createLogger({ name: 'itch', color: 'red' });
+const itchLogger = createLogger({ name: 'itch', color: 'purple' });
 
 const COMPLETED = 'completed';
 

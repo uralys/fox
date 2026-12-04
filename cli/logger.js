@@ -9,6 +9,8 @@ const colors = {
   blue: '\x1b[34m',
   green: '\x1b[32m',
   magenta: '\x1b[35m',
+  // 256-colour: the 16-colour magenta is already Steam's.
+  purple: '\x1b[38;5;135m',
   red: '\x1b[31m',
   gray: '\x1b[90m',
   white: '\x1b[37m',

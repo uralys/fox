@@ -53,7 +53,7 @@ const ENV_FOREGROUNDS = {
 
 const TARGET_FOREGROUNDS = {
   steam: '\x1b[96m',
-  itch: '\x1b[91m',
+  itch: '\x1b[38;5;141m',
 };
 
 // -----------------------------------------------------------------------------
