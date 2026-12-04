@@ -247,14 +247,18 @@ const createLogger = ({ name, color }) => {
     const width = rows.reduce((max, row) => Math.max(max, visibleLength(row)), 0) + 2;
     const pipe = `${c}${SYMBOLS.pipe}${r}`;
 
-    console.log(`${pipe}  ┌${'─'.repeat(width)}┐`);
+    // The frame takes the logger's colour, so a box reads as part of its tree.
+    const edge = (left, right) => `${c}${left}${'─'.repeat(width)}${right}${r}`;
+    const side = `${c}│${r}`;
+
+    console.log(`${pipe}  ${edge('┌', '┐')}`);
 
     for (const row of rows) {
       const padding = width - visibleLength(row) - 1;
-      console.log(`${pipe}  │ ${row}${' '.repeat(Math.max(0, padding))}│`);
+      console.log(`${pipe}  ${side} ${row}${' '.repeat(Math.max(0, padding))}${side}`);
     }
 
-    console.log(`${pipe}  └${'─'.repeat(width)}┘`);
+    console.log(`${pipe}  ${edge('└', '┘')}`);
   };
 
   const reset = () => {
