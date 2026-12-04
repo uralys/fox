@@ -280,6 +280,42 @@ const logBox = (lines, color = colors.white) => {
 };
 
 // -----------------------------------------------------------------------------
+// A spinner on one line while a remote service answers (steamcmd, ssh, butler):
+// a silent wait of several seconds reads as a hang. It only draws on a terminal,
+// a piped output would keep every frame, and it erases itself so the listing
+// that follows starts on a clean line.
+
+const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+const SPINNER_INTERVAL = 80;
+
+const withSpinner = async (label, promise) => {
+  if (!process.stdout.isTTY) {
+    return await promise;
+  }
+
+  const startedAt = Date.now();
+  let frame = 0;
+
+  const draw = () => {
+    const seconds = Math.floor((Date.now() - startedAt) / 1000);
+    const symbol = SPINNER_FRAMES[frame++ % SPINNER_FRAMES.length];
+    process.stdout.write(
+      `\r\x1b[2K${colors.cyan}${symbol}${colors.reset} ${label} ${colors.gray}${seconds}s${colors.reset}`,
+    );
+  };
+
+  draw();
+  const timer = setInterval(draw, SPINNER_INTERVAL);
+
+  try {
+    return await promise;
+  } finally {
+    clearInterval(timer);
+    process.stdout.write('\r\x1b[2K');
+  }
+};
+
+// -----------------------------------------------------------------------------
 
 const logHeader = (title) => {
   console.log('');
@@ -329,4 +365,5 @@ export {
   upgradeLogger,
   versionLogger,
   visibleLength,
+  withSpinner,
 };

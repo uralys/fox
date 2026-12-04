@@ -20,7 +20,7 @@ import path from 'node:path';
 import { formatStamp } from '../bundler/baked-bundle.js';
 import { envChip } from '../bundler/export.js';
 import { exportRoot, publishableEnvs, readPublishConfig } from '../bundler/publish-config.js';
-import { createLogger, foxLogger } from '../logger.js';
+import { createLogger, foxLogger, withSpinner } from '../logger.js';
 import {
   alignRows,
   ko,
@@ -363,10 +363,10 @@ const lsSteam = async (settings, { projectVersion }) => {
 
   // Both remote reads are independent and both are slow: the Deck waits on SSH,
   // steamcmd on a session and the appinfo cache.
-  const [deck, store] = await Promise.all([
-    readDeck(host, timeout, appIds),
-    readSteamStore(publish.steam?.login, appIds),
-  ]);
+  const [deck, store] = await withSpinner(
+    `reading Steamworks and ${host}`,
+    Promise.all([readDeck(host, timeout, appIds), readSteamStore(publish.steam?.login, appIds)]),
+  );
 
   if (!store.reachable) {
     // Not an error: the listing is still worth printing without it.

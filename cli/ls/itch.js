@@ -22,7 +22,7 @@ import shell from 'shelljs';
 import { formatStamp } from '../bundler/baked-bundle.js';
 import { envChip } from '../bundler/export.js';
 import { exportRoot, publishableEnvs, readPublishConfig } from '../bundler/publish-config.js';
-import { createLogger, foxLogger } from '../logger.js';
+import { createLogger, foxLogger, withSpinner } from '../logger.js';
 import { alignRows, ko, ok, pending, printExport, readLocalSlots, warnOnLocalVersions } from './local.js';
 
 // -----------------------------------------------------------------------------
@@ -187,7 +187,7 @@ const lsItch = async (settings, { projectVersion }) => {
   const statuses = {};
 
   for (const page of pages) {
-    statuses[page] = await readItch(page);
+    statuses[page] = await withSpinner(`reading ${page} on itch.io`, readItch(page));
 
     if (!statuses[page].reachable) {
       // Not an error: the listing is still worth printing without it.
