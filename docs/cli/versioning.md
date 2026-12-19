@@ -113,7 +113,8 @@ is rarely what someone typing `upgrade` expects: pass `--yes` to mean it.
 given a relative path, so it survives being committed and cloned elsewhere, and
 absolute when given an absolute one. A linked game rides your working tree, so
 the version in `plugin.cfg` is no longer a released one: the boot line says
-`[🦊 Fox] 2.0.0 (symlinked)` to keep a build log honest.
+`[🦊 Fox] 2.0.0 (symlinked)` to keep a build log honest. When the game mounts
+Weasel, a `[🦡 Weasel] 0.16.4` line follows, with the same `(symlinked)` mark.
 
 ## the executable follows the mount
 

@@ -45,32 +45,34 @@ func _ready():
   _seedDevRecord()
 
   self.log('========================================')
-  self.log('[🦊 Fox]', _foxVersion())
+  self.log('[🦊 Fox]', _addonVersion('fox'))
+  if FileAccess.file_exists('res://addons/weasel/plugin.cfg'):
+    self.log('[🦡 Weasel]', _addonVersion('weasel'))
   self.log('-------------------------------')
   self.log('bundle/id: ' + self.BUNDLE_ID)
   self.log('bundle/env: ' + self.ENV)
   self.log('bundle/target: ' + self.TARGET)
   self.log('bundle/platform: ' + self.PLATFORM)
 
-# The addon declares its own version in `plugin.cfg`, which follows the mounted
-# tree; the `fox/version` project setting is the legacy mount's answer and goes
+# Each addon declares its own version in `plugin.cfg`, which follows the mounted
+# tree; the `fox/version` project setting is Fox's legacy mount answer and goes
 # stale the moment the addon moves without it.
 #
-# A linked mount rides the fox checkout, so that version is whatever the working
-# tree holds right now and NOT a released one: the boot line says so, otherwise
-# a build log would claim a version nobody can go back to.
-func _foxVersion() -> String:
+# A linked mount rides the addon's checkout, so that version is whatever the
+# working tree holds right now and NOT a released one: the boot line says so,
+# otherwise a build log would claim a version nobody can go back to.
+func _addonVersion(addon: String) -> String:
   var version = ''
 
   var config = ConfigFile.new()
-  if config.load('res://addons/fox/plugin.cfg') == OK:
+  if config.load('res://addons/' + addon + '/plugin.cfg') == OK:
     version = config.get_value('plugin', 'version', '')
 
-  if version == '':
+  if version == '' and addon == 'fox':
     version = ProjectSettings.get_setting('fox/version', '')
 
   var addons = DirAccess.open('res://addons')
-  if addons and addons.is_link('fox'):
+  if addons and addons.is_link(addon):
     version += ' (symlinked)'
 
   return version
