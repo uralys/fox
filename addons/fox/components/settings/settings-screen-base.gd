@@ -380,8 +380,8 @@ func _teardown_navigation() -> void:
 	_detach_default_input()
 
 # Keyboard / gamepad out of the box: a game that declares the fox `Controls`
-# autoload gets a navigable screen without writing an input interpreter — arrows,
-# D-pad and stick walk it, A confirms, B goes back. A game that already HAS an
+# autoload gets a navigable screen without writing an input interpreter — arrows
+# and D-pad walk it, A confirms, B goes back. A game that already HAS an
 # interpreter returns its own pair from `_navigation_signals()` and this never runs.
 func _attach_default_input() -> void:
 	var controls: Node = get_node_or_null('/root/Controls')
@@ -389,7 +389,6 @@ func _attach_default_input() -> void:
 		return
 	_default_input = controls
 	controls.direction_pressed.connect(_on_default_direction)
-	controls.stick_direction_changed.connect(_on_default_stick)
 	controls.button_pressed.connect(_on_default_button)
 
 func _detach_default_input() -> void:
@@ -398,8 +397,6 @@ func _detach_default_input() -> void:
 		return
 	if _default_input.direction_pressed.is_connected(_on_default_direction):
 		_default_input.direction_pressed.disconnect(_on_default_direction)
-	if _default_input.stick_direction_changed.is_connected(_on_default_stick):
-		_default_input.stick_direction_changed.disconnect(_on_default_stick)
 	if _default_input.button_pressed.is_connected(_on_default_button):
 		_default_input.button_pressed.disconnect(_on_default_button)
 	_default_input = null
@@ -407,11 +404,6 @@ func _detach_default_input() -> void:
 func _on_default_direction(direction: int, _from_gamepad: bool) -> void:
 	if _nav != null:
 		_nav.navigate(direction)
-
-# One push, one step: Controls only reports a new latch, and -1 once the stick rests.
-func _on_default_stick(direction: int, _magnitude: float) -> void:
-	if direction != -1:
-		_on_default_direction(direction, true)
 
 func _on_default_button(action: String) -> void:
 	if action == 'button_a':
