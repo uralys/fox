@@ -25,6 +25,7 @@ const _Chassis := preload('res://addons/fox/components/settings/ui/settings-chas
 const _Plate := preload('res://addons/fox/components/settings/ui/settings-plate.gd')
 const _Card := preload('res://addons/fox/components/settings/ui/settings-language-card.gd')
 const _SettingsText := preload('res://addons/fox/components/settings/settings-text.gd')
+const _Stick := preload('res://addons/fox/components/settings/settings-stick.gd')
 const _ThemeData := preload('res://addons/fox/components/settings/data/settings-theme-data.gd')
 
 const CARD_GAP := 18.0
@@ -39,6 +40,7 @@ var _nav: MenuNavigator = null
 var _nav_rows: Array = []
 var _nav_seeding: bool = false
 var _default_input: Node = null
+var _stick := _Stick.new()
 var _closing: bool = false
 
 # ------------------------------------------------------------------------------
@@ -182,17 +184,16 @@ func _attach_default_input() -> void:
 		return
 	_default_input = controls
 	controls.direction_pressed.connect(_on_default_direction)
-	controls.stick_direction_changed.connect(_on_default_stick)
+	_stick.attach(controls, _on_default_direction.bind(true))
 	controls.button_pressed.connect(_on_default_button)
 
 func _detach_default_input() -> void:
+	_stick.detach()
 	if _default_input == null or not is_instance_valid(_default_input):
 		_default_input = null
 		return
 	if _default_input.direction_pressed.is_connected(_on_default_direction):
 		_default_input.direction_pressed.disconnect(_on_default_direction)
-	if _default_input.stick_direction_changed.is_connected(_on_default_stick):
-		_default_input.stick_direction_changed.disconnect(_on_default_stick)
 	if _default_input.button_pressed.is_connected(_on_default_button):
 		_default_input.button_pressed.disconnect(_on_default_button)
 	_default_input = null
@@ -200,11 +201,6 @@ func _detach_default_input() -> void:
 func _on_default_direction(direction: int, _from_gamepad: bool) -> void:
 	if _nav != null:
 		_nav.navigate(direction)
-
-# One push, one step: Controls only reports a new latch, and -1 once the stick rests.
-func _on_default_stick(direction: int, _magnitude: float) -> void:
-	if direction != -1:
-		_on_default_direction(direction, true)
 
 func _on_default_button(action: String) -> void:
 	if action == 'button_a':
