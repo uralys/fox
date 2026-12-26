@@ -17,6 +17,8 @@ extends Resource
 # overriding a single factory hook.
 # ==============================================================================
 
+const _SettingsText := preload('res://addons/fox/components/settings/settings-text.gd')
+
 @export_group('Palette')
 # The one accent colour: plate border, section rules, toggle glow, socket edges.
 @export var accent: Color = Color(0.518, 0.859, 0.855)
@@ -27,6 +29,10 @@ extends Resource
 @export var panel: Color = Color(0.0235, 0.0392, 0.0706, 0.55)
 @export var text: Color = Color(0.941, 0.957, 0.973)
 @export var text_dim: Color = Color(0.478, 0.510, 0.549)
+# The row under the keyboard / pad cursor pulls its accent towards this colour.
+# White only stands out on a dark ground: a light skin picks a dark one.
+@export var focus_color: Color = Color.WHITE
+@export_range(0.0, 1.0) var focus_blend: float = 0.85
 
 @export_group('Fonts')
 @export var font_title: Font
@@ -90,6 +96,28 @@ extends Resource
 @export var footer_size: int = 21
 @export var version_size: int = 20
 @export var value_size: int = 14
+# The On / Off word beside a switch.
+@export var state_size: int = 14
+# A toggle label too long for its row shrinks no further than this.
+@export var label_min_size: int = 10
+# The name under a link socket; the socket's room follows it (settings-link.gd).
+@export var caption_size: int = 12
+
+# ------------------------------------------------------------------------------
+# Words the atoms write by themselves. They live here, not in the layout, because
+# the theme is the one resource the settings screen, the language picker and a
+# toggle used on its own all read.
+# ------------------------------------------------------------------------------
+
+@export_group('Words')
+@export var back_key: String = 'settings.back'
+@export var back_text: String = 'BACK'
+# No default key: a game whose translations happen to hold it would see its
+# switches change words without asking.
+@export var on_key: String = ''
+@export var on_text: String = 'On'
+@export var off_key: String = ''
+@export var off_text: String = 'Off'
 
 # ------------------------------------------------------------------------------
 # Channel palette — the colour each well-known socket wears in faraday, so two
@@ -115,11 +143,21 @@ const CHANNEL_COLORS := {
 func accent_at(alpha: float) -> Color:
 	return Color(accent.r, accent.g, accent.b, alpha)
 
+func row_accent(focused: bool) -> Color:
+	return accent.lerp(focus_color, focus_blend) if focused else accent
+
 func text_at(alpha: float) -> Color:
 	return Color(text.r, text.g, text.b, alpha)
 
 func channel_color(id: String) -> Color:
 	return CHANNEL_COLORS.get(id, accent)
+
+func back_label() -> String:
+	return _SettingsText.resolve(back_key, back_text)
+
+func state_label(on: bool) -> String:
+	return _SettingsText.resolve(on_key, on_text) if on \
+		else _SettingsText.resolve(off_key, off_text)
 
 func apply_font(target: Control, font: Font, size: int, color: Color) -> void:
 	if font != null:

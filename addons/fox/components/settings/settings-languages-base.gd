@@ -61,7 +61,7 @@ func _build() -> void:
 	_chassis.build(
 		self, theme_data,
 		_SettingsText.resolve('settings.language.title', 'LANGUAGE'),
-		_SettingsText.resolve('settings.back', 'BACK'),
+		theme_data.back_label(),
 		_on_back
 	)
 	_nav_rows = [[_chassis.back_link]]

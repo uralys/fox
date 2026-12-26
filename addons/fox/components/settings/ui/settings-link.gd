@@ -61,14 +61,22 @@ var _nav_focused: bool = false
 const HOVER_LIFT := -3.0
 const HOVER_SCALE := 1.06
 const HOVER_DURATION := 0.25
-const CAPTION_HEIGHT := 18.0
-const CAPTION_SIZE := 12
+# The caption's room, in em of its size, so a larger name is never cut.
+const CAPTION_HEIGHT_EM := 1.5
+const CAPTION_DESCENT_EM := 1.0 / 3.0
+# Up to this size a name has the socket's own width; past it the room widens in
+# proportion, because `draw_string` drops the letters that overrun its width.
+const CAPTION_SOCKET_WIDTH_SIZE := 12.0
 
 func _ready() -> void:
 	if theme_data == null:
 		theme_data = _Theme.new()
 	var side: float = theme_data.hex_size
-	custom_minimum_size = Vector2(side, side + CAPTION_HEIGHT)
+	var caption_size: float = float(theme_data.caption_size)
+	custom_minimum_size = Vector2(
+		side * maxf(1.0, caption_size / CAPTION_SOCKET_WIDTH_SIZE),
+		side + roundf(caption_size * CAPTION_HEIGHT_EM)
+	)
 	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -199,8 +207,9 @@ func _draw() -> void:
 	var caption_font: Font = theme_data.font_body
 	if caption_font == null:
 		caption_font = ThemeDB.fallback_font
+	var descent: float = roundf(float(theme_data.caption_size) * CAPTION_DESCENT_EM)
 	draw_string(
-		caption_font, Vector2(0, size.y - 4.0), _caption(),
-		HORIZONTAL_ALIGNMENT_CENTER, size.x, CAPTION_SIZE,
+		caption_font, Vector2(0, size.y - descent), _caption(),
+		HORIZONTAL_ALIGNMENT_CENTER, size.x, theme_data.caption_size,
 		Color(color, 0.9 if (_hovering or _nav_focused) else 0.45)
 	)

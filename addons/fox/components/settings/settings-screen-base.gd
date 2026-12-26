@@ -127,7 +127,7 @@ func _build() -> void:
 	_chassis = _Chassis.new()
 	_chassis.build(
 		self, theme_data, _title_text(),
-		_SettingsText.resolve('settings.back', 'BACK'), _on_back
+		theme_data.back_label(), _on_back
 	)
 	# The BACK door is the first navigation row; the footer links close the list.
 	_nav_rows = [[_chassis.back_link]]

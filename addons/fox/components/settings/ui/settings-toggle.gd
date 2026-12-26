@@ -61,8 +61,6 @@ const THUMB_TRAVEL_OFF := 5.0
 const THUMB_TRAVEL_ON := 39.0
 const TRACK_CUT := 8.0
 const STATE_GAP := 14.0
-const STATE_SIZE := 14
-const NAV_FOCUS_WHITE_BLEND := 0.85
 
 # ── Lifecycle ──
 
@@ -207,10 +205,8 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var w: float = size.x
 	var h: float = size.y
-	# Gamepad/keyboard focus lights the whole row white (mouse hover keeps accent).
-	var accent: Color = theme_data.accent
-	if _nav_focused:
-		accent = accent.lerp(Color.WHITE, NAV_FOCUS_WHITE_BLEND)
+	# Gamepad/keyboard focus lights the whole row (mouse hover keeps accent).
+	var accent: Color = theme_data.row_accent(_nav_focused)
 
 	# Switch geometry — right edge aligned, vertically centered.
 	var sw: float = theme_data.toggle_switch_size.x
@@ -240,9 +236,9 @@ func _draw() -> void:
 	# State text (just left of the switch). Computed before the label so the label
 	# can be clipped to the room left of it — a long translation then shrinks
 	# instead of running under the state text and the switch.
-	var state_text: String = 'On' if _value else 'Off'
+	var state_text: String = theme_data.state_label(_value)
 	var state_size: Vector2 = font.get_string_size(
-		state_text, HORIZONTAL_ALIGNMENT_LEFT, -1, STATE_SIZE
+		state_text, HORIZONTAL_ALIGNMENT_LEFT, -1, theme_data.state_size
 	)
 	var state_color: Color = Color(accent, 0.85 if _value else 0.55)
 	var state_x: float = switch_x - STATE_GAP - state_size.x
@@ -255,7 +251,9 @@ func _draw() -> void:
 		label, HORIZONTAL_ALIGNMENT_LEFT, -1, label_font_size
 	)
 	if label_size.x > label_max_w:
-		label_font_size = maxi(10, int(label_font_size * label_max_w / label_size.x))
+		label_font_size = maxi(
+			theme_data.label_min_size, int(label_font_size * label_max_w / label_size.x)
+		)
 		label_size = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, label_font_size)
 	var label_alpha: float = 0.78
 	if _hovered or _nav_focused:
@@ -271,7 +269,7 @@ func _draw() -> void:
 	var state_y: float = (h + state_size.y * 0.65) * 0.5
 	draw_string(
 		font, Vector2(state_x, state_y), state_text,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, STATE_SIZE, state_color
+		HORIZONTAL_ALIGNMENT_LEFT, -1, theme_data.state_size, state_color
 	)
 
 	# Switch track (octagonal).

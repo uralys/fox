@@ -39,7 +39,6 @@ var _track_rect: Rect2 = Rect2()
 const TRACK_CUT := 4.0
 const THUMB_RADIUS := 8.0
 const BORDER_ALPHA := 0.55
-const NAV_FOCUS_WHITE_BLEND := 0.85
 
 # ── Lifecycle ──
 
@@ -143,10 +142,8 @@ func _play(key: String) -> void:
 func _draw() -> void:
 	var w: float = size.x
 	var h: float = size.y
-	# Gamepad/keyboard focus lights the whole row white (mouse hover keeps accent).
-	var accent: Color = theme_data.accent
-	if _nav_focused:
-		accent = accent.lerp(Color.WHITE, NAV_FOCUS_WHITE_BLEND)
+	# Gamepad/keyboard focus lights the whole row (mouse hover keeps accent).
+	var accent: Color = theme_data.row_accent(_nav_focused)
 
 	var font: Font = theme_data.font_title
 	if font == null:
