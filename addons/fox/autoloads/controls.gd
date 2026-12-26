@@ -130,6 +130,46 @@ signal number_pressed(number: int)
 
 # ------------------------------------------------------------------------------
 
+# Keyboard keys fold onto their nearest device action (the generic vocabulary):
+# SPACE / ENTER are the primary "accept" → button_a, ESCAPE is "back" → button_b.
+# CTRL mirrors L2 (trigger_left) so the keyboard reaches the same focus action the
+# interpreter binds for the gamepad L2. R folds onto button_y so the keyboard reset
+# shares the gamepad's Y action. SHIFT folds onto button_x (the game reads SHIFT as
+# the pawn swap there); it no longer mirrors R2 — on keyboard the rush lives on
+# button_a (SPACE, carried by the interpreter), so trigger_right is now R2-only.
+# BACKSPACE folds onto SELECT, the pad's "view" key: the undo gesture on both
+# devices, like the Ctrl+Z / ⌘Z chord (_is_undo_chord).
+const KEY_ACTIONS := {
+	KEY_SPACE: 'button_a',
+	KEY_ENTER: 'button_a',
+	KEY_KP_ENTER: 'button_a',
+	KEY_ESCAPE: 'button_b',
+	KEY_BACKSPACE: 'button_select',
+	KEY_R: 'button_y',
+	KEY_SHIFT: 'button_x',
+	KEY_CTRL: 'trigger_left',
+	KEY_PAGEUP: 'shoulder_left',
+	KEY_PAGEDOWN: 'shoulder_right',
+}
+
+const JOY_ACTIONS := {
+	JOY_BUTTON_A: 'button_a',
+	JOY_BUTTON_B: 'button_b',
+	JOY_BUTTON_X: 'button_x',
+	JOY_BUTTON_Y: 'button_y',
+	JOY_BUTTON_START: 'start',
+	JOY_BUTTON_BACK: 'button_select',
+	JOY_BUTTON_LEFT_SHOULDER: 'shoulder_left',
+	JOY_BUTTON_RIGHT_SHOULDER: 'shoulder_right',
+	JOY_BUTTON_LEFT_STICK: 'stick_left',
+	JOY_BUTTON_RIGHT_STICK: 'stick_right',
+	# SDL's order on a Steam Deck: right upper, left upper, right lower, left lower.
+	JOY_BUTTON_PADDLE1: 'paddle_r4',
+	JOY_BUTTON_PADDLE2: 'paddle_l4',
+	JOY_BUTTON_PADDLE3: 'paddle_r5',
+	JOY_BUTTON_PADDLE4: 'paddle_l5',
+}
+
 var _arrow_to_direction := {}
 var _wasd_to_direction := {}
 var _joypad_dpad_to_direction := {}
@@ -271,6 +311,82 @@ func _input(event):
 		_handle_joypad_motion(event)
 
 # ------------------------------------------------------------------------------
+# End of a pause — this node stops with the tree, so the releases of a pause are lost
+# ------------------------------------------------------------------------------
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_UNPAUSED:
+		_release_what_is_no_longer_held()
+
+# Only ever releases. A press made during the pause belonged to the pause: emitting
+# it here would double the event being dispatched when that press ends the pause.
+func _release_what_is_no_longer_held() -> void:
+	_trigger_left_down = _trigger_left_down and _is_trigger_held(JOY_AXIS_TRIGGER_LEFT)
+	_trigger_right_down = _trigger_right_down and _is_trigger_held(JOY_AXIS_TRIGGER_RIGHT)
+
+	for action in _action_down.keys():
+		if not _is_action_held(action):
+			_emit_button_released(action)
+	for direction in _direction_down.keys():
+		if not _is_direction_held(direction):
+			_emit_direction_released(direction, _direction_down[direction])
+
+	_refresh_stick()
+	# Deferred: the release that ends the pause may still be on its way to _input, and
+	# it needs these flags to be folded like its press.
+	_forget_released_keys.call_deferred()
+
+func _is_action_held(action: String) -> bool:
+	if (action == 'trigger_left' and _trigger_left_down) or (action == 'trigger_right' and _trigger_right_down):
+		return true
+	# The release of a dropped key will be dropped too: only the pad can end this hold.
+	if not _dropped_key_actions.has(action) and _is_action_key_down(action):
+		return true
+	return JOY_ACTIONS.keys().any(func(button): return JOY_ACTIONS[button] == action and _is_joy_button_held(button))
+
+func _is_action_key_down(action: String) -> bool:
+	if action == 'button_select' and _undo_chord_down and Input.is_key_pressed(KEY_Z):
+		return true
+	return KEY_ACTIONS.keys().any(func(keycode): return KEY_ACTIONS[keycode] == action and Input.is_key_pressed(keycode))
+
+func _is_direction_held(direction: int) -> bool:
+	if not _dropped_key_directions.has(direction) and _is_arrow_down(direction):
+		return true
+	return Input.is_physical_key_pressed(_wasd_to_direction.find_key(direction)) \
+		or _is_joy_button_held(_joypad_dpad_to_direction.find_key(direction))
+
+func _is_arrow_down(direction: int) -> bool:
+	return Input.is_key_pressed(_arrow_to_direction.find_key(direction))
+
+func _is_joy_button_held(button: int) -> bool:
+	return Input.get_connected_joypads().any(func(device): return Input.is_joy_button_pressed(device, button))
+
+func _is_trigger_held(axis: int) -> bool:
+	return Input.get_connected_joypads().any(func(device): return Input.get_joy_axis(device, axis) >= STICK_RELEASE)
+
+func _refresh_stick() -> void:
+	_left_axis_by_device.clear()
+	_right_axis_by_device.clear()
+	for device in Input.get_connected_joypads():
+		_left_axis_by_device[device] = Vector2(Input.get_joy_axis(device, JOY_AXIS_LEFT_X), Input.get_joy_axis(device, JOY_AXIS_LEFT_Y))
+		_right_axis_by_device[device] = Vector2(Input.get_joy_axis(device, JOY_AXIS_RIGHT_X), Input.get_joy_axis(device, JOY_AXIS_RIGHT_Y))
+
+	# Samples from before the pause would read as a spring-back or a sweep.
+	_stick_history.clear()
+	_neutral_pending = false
+	if _strongest_axis_vector().length() < STICK_RELEASE:
+		_latch_stick(-1, 0.0)
+
+func _forget_released_keys() -> void:
+	for action in _dropped_key_actions.keys():
+		if not _is_action_key_down(action):
+			_dropped_key_actions.erase(action)
+	for direction in _dropped_key_directions.keys():
+		if not _is_arrow_down(direction):
+			_dropped_key_directions.erase(direction)
+	_undo_chord_down = _undo_chord_down and Input.is_key_pressed(KEY_Z)
+
+# ------------------------------------------------------------------------------
 # Keyboard
 # ------------------------------------------------------------------------------
 
@@ -294,7 +410,7 @@ func _handle_key(event: InputEventKey):
 			print('[trace] input trace ', 'ON' if STICK_TRACE else 'OFF', ' (toggle key)')
 		return
 
-	var key_action := 'button_select' if _is_undo_chord(event) else _key_to_button(keycode)
+	var key_action: String = 'button_select' if _is_undo_chord(event) else KEY_ACTIONS.get(keycode, '')
 	if key_action != '':
 		# Steam Deck (and any pad) injects a synthetic keyboard key alongside the
 		# real gamepad button (A → SPACE, B → ESCAPE), so one physical press arrives
@@ -334,27 +450,6 @@ func _handle_key(event: InputEventKey):
 		_emit_direction_pressed(direction, false)
 	else:
 		_emit_direction_released(direction, false)
-
-func _key_to_button(keycode: int) -> String:
-	# Keyboard keys fold onto their nearest device action (the generic vocabulary):
-	# SPACE / ENTER are the primary "accept" → button_a, ESCAPE is "back" → button_b.
-	# CTRL mirrors L2 (trigger_left) so the keyboard reaches the same focus action the
-	# interpreter binds for the gamepad L2. R folds onto button_y so the keyboard reset
-	# shares the gamepad's Y action. SHIFT folds onto button_x (the game reads SHIFT as
-	# the pawn swap there); it no longer mirrors R2 — on keyboard the rush lives on
-	# button_a (SPACE, carried by the interpreter), so trigger_right is now R2-only.
-	# BACKSPACE folds onto SELECT, the pad's "view" key: the undo gesture on both
-	# devices, like the Ctrl+Z / ⌘Z chord (_is_undo_chord).
-	match keycode:
-		KEY_SPACE, KEY_ENTER, KEY_KP_ENTER: return 'button_a'
-		KEY_ESCAPE: return 'button_b'
-		KEY_BACKSPACE: return 'button_select'
-		KEY_R: return 'button_y'
-		KEY_SHIFT: return 'button_x'
-		KEY_CTRL: return 'trigger_left'
-		KEY_PAGEUP: return 'shoulder_left'
-		KEY_PAGEDOWN: return 'shoulder_right'
-	return ''
 
 # Ctrl+Z / ⌘Z, the desktop undo chord. It is read on the logical Z, so its key
 # must never reach the WASD fold: on AZERTY that key IS the top direction.
@@ -463,7 +558,7 @@ func _handle_joypad_button(event: InputEventJoypadButton):
 			_emit_direction_released(direction, true)
 		return
 
-	var action := _joypad_button_to_action(button)
+	var action: String = JOY_ACTIONS.get(button, '')
 	if action == '':
 		return
 	_joy_action_ts[action] = now
@@ -487,25 +582,6 @@ func _emit_button_released(action: String) -> void:
 		return
 	_action_down.erase(action)
 	button_released.emit(action)
-
-func _joypad_button_to_action(button: int) -> String:
-	match button:
-		JOY_BUTTON_A: return 'button_a'
-		JOY_BUTTON_B: return 'button_b'
-		JOY_BUTTON_X: return 'button_x'
-		JOY_BUTTON_Y: return 'button_y'
-		JOY_BUTTON_START: return 'start'
-		JOY_BUTTON_BACK: return 'button_select'
-		JOY_BUTTON_LEFT_SHOULDER: return 'shoulder_left'
-		JOY_BUTTON_RIGHT_SHOULDER: return 'shoulder_right'
-		JOY_BUTTON_LEFT_STICK: return 'stick_left'
-		JOY_BUTTON_RIGHT_STICK: return 'stick_right'
-		# SDL's order on a Steam Deck: right upper, left upper, right lower, left lower.
-		JOY_BUTTON_PADDLE1: return 'paddle_r4'
-		JOY_BUTTON_PADDLE2: return 'paddle_l4'
-		JOY_BUTTON_PADDLE3: return 'paddle_r5'
-		JOY_BUTTON_PADDLE4: return 'paddle_l5'
-	return ''
 
 # ------------------------------------------------------------------------------
 # Directions — shared press/release with source tracking
